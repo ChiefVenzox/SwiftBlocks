@@ -1,42 +1,39 @@
 # Architecture
 
-SwiftBlocks is split into three layers.
+SwiftBlocks is structured into modular layers that compile full SwiftUI views on Apple platforms (iOS 18+, macOS 15+, visionOS 2+) while keeping the core document, token, Craft, configuration, diagnostics, and export engines cross-platform (including Linux).
 
-## Theme
+## 1. Platform & Theme (`Platform/`, `Theme/`)
 
-`EDKTheme` contains semantic colors, spacing, radius, and typography scales. The default palette follows Bootstrap-style intent names such as `primary`, `success`, `warning`, and `danger`.
+- `EDKRGBA` provides pure-Swift hex parsing/formatting and WCAG 2.1 luminance & contrast calculations.
+- `EDKColorTokens` and `EDKTheme` expose four presets (`.bootstrap`, `.appleHIG`, `.liquidGlass`, `.midnight`) backed by `OrderedDictionary` from `apple/swift-collections`.
+- `EDKGlassGroup` and `edkSurfaceBackground` adopt OS 26 `GlassEffectContainer` and tinted `.glassEffect(.regular.tint(...).interactive())` with `.ultraThinMaterial` fallbacks.
+- `EDKWorkspaceConfiguration` integrates `apple/swift-configuration` (`ConfigReader`, `InMemoryProvider`, `EnvironmentVariablesProvider`) when the `Configuration` trait is enabled.
 
-## Components
+## 2. Components (`Components/`)
 
-`EDKButton` and `EDKSurface` are the first production-facing blocks. They read from the SwiftUI environment and support semantic variants, size scales, and iOS 26 Liquid Glass where available.
+Production-ready SwiftUI views reading `\.edkTheme`:
+- `EDKButton` & `EDKSurface`
+- `EDKBadge` & `EDKAlert`
+- `EDKInputField`, `EDKSegmentedControl`, & `EDKToolbar`
 
-## Canvas
+## 3. Canvas & History (`Canvas/`)
 
-`EDKDesignCanvas` is the visual builder. It uses:
+- `EDKDesignDocument` & `EDKDesignNode` store Codable layout state and expose `orderedNodesByID` (`OrderedDictionary`).
+- `EDKDocumentHistory` uses `Deque<EDKDesignDocument>` (`apple/swift-collections`) for bounded O(1) undo/redo snapshots.
+- `EDKDesignCanvasStore` (`@MainActor @Observable`) coordinates selection, grid snapping, layer z-ordering, duplication, and undo/redo.
+- `EDKDesignCanvas` & `EDKCanvasInspector` provide live visual editing with VoiceOver traits.
 
-- `EDKPaletteItem` for draggable palette entries
-- `EDKDesignCanvasStore` for observable editor state
-- `EDKDesignDocument` for Codable layout persistence
-- `EDKDesignNode` for individual blocks
+## 4. Craft & Skills (`Craft/`)
 
-The document model is intentionally separate from SwiftUI views so future code generation, import/export, and persistence can evolve without rewriting the UI.
+Modeled on `apple/foundation-models-utilities` and Apple's `FoundationModels` framework:
+- `EDKCraftSkill`, `@EDKSkillsBuilder`, and `EDKSkillActivations` (`ObservationRegistrar` + `Synchronization.Mutex` + `OrderedSet`) manage just-in-time design skills (`liquid-glass`, `accessibility-first`, `apple-hig`, `compact-mobile`).
+- `EDKTranscriptPipeline` implements outside-in transcript compression (`droppingCompletedToolCalls`, `rollingWindow`, `summarizeHistory`).
+- `EDKAutoCraftCoordinator` orchestrates on-device `FoundationModels`, optional `/v1/chat/completions` endpoints (`EDKChatCompletionsEndpoint`), and deterministic `EDKLocalAutoCraftEngine` fallback.
 
-## Workspace
+## 5. Export, Templates & Diagnostics (`Export/`, `Templates/`, `Diagnostics/`)
 
-`SwiftBlocksWorkspaceView` is the tabbed builder surface for package users. It exposes the complete workspace flow:
-
-- Blocks
-- Canvas
-- Inspector
-- Tokens
-- Templates
-- Craft
-- Export
-
-## Craft
-
-Craft is local component generation for SwiftUI structures. It uses `SwiftBlocksCraftRequest`, `SwiftBlocksCraftComponentType`, `SwiftBlocksCraftStyle`, and `SwiftBlocksCraftGenerator` to produce deterministic `SwiftBlocksCraftResult` values.
-
-The first generator implementation is template-driven. It produces previewable SwiftUI code for common components such as buttons, cards, form rows, hero sections, and settings cells. No API key, server, internet access, or external AI service is required.
-
-Legacy compact craft surfaces still return `EDKCraftedBlock`, so generated blocks can be added to the same canvas document model safely.
+- `EDKSwiftUICodeGenerator`: Emits `Vertical Flow` (`VStack`) or `Canvas Coordinates` (`ZStack`) SwiftUI views in either `SwiftBlocks SDK` or `Standalone SwiftUI` dialects.
+- `EDKXcodeProjectExporter`: Uses `apple/xcode-project-format` (`XCSchema.Project`) to build and round-trip verify JSON-based `project.xcproj` files with SwiftPM package traits.
+- `EDKDesignTokenExporter`: Serializes themes into W3C Design Tokens (`.tokens.json`).
+- `EDKTemplateCatalog`: Ships ready-to-load `EDKDesignDocument` starter screens.
+- `EDKDiagnostics`: Uses `apple/swift-log` and `apple/swift-log-oslog` (`SensitivityAttribute`, `RedactionLogHandler`, `OSLogHandler`) to redact sensitive user prompts while preserving structured public telemetry.

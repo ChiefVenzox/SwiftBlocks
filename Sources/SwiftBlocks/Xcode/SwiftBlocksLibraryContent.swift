@@ -1,4 +1,4 @@
-#if canImport(DeveloperToolsSupport)
+#if canImport(DeveloperToolsSupport) && canImport(SwiftUI)
 @preconcurrency import DeveloperToolsSupport
 import SwiftUI
 
@@ -17,6 +17,27 @@ struct SwiftBlocksLibraryContent: LibraryContentProvider {
                     EDKButton("Continue", style: EDKComponentStyle(variant: .primary, size: .medium, cornerRadius: 8)) {}
                 },
                 title: "SwiftBlocks Button",
+                category: .control
+            ),
+            LibraryItem(
+                MainActor.assumeIsolated {
+                    EDKBadge("Liquid Glass", symbolName: "sparkles")
+                },
+                title: "SwiftBlocks Badge",
+                category: .control
+            ),
+            LibraryItem(
+                MainActor.assumeIsolated {
+                    EDKAlert(title: "Notice", message: "Composable semantic alert banner.")
+                },
+                title: "SwiftBlocks Alert",
+                category: .other
+            ),
+            LibraryItem(
+                MainActor.assumeIsolated {
+                    EDKToolbar(items: ["Craft", "Inspect", "Export"])
+                },
+                title: "SwiftBlocks Glass Toolbar",
                 category: .control
             ),
             LibraryItem(

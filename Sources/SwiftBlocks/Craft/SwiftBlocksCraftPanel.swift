@@ -1,3 +1,4 @@
+#if canImport(SwiftUI)
 import SwiftUI
 
 public struct SwiftBlocksCraftPanel: View {
@@ -5,14 +6,18 @@ public struct SwiftBlocksCraftPanel: View {
 
     @State private var request: EDKCraftRequest
     @State private var craftedBlocks: [EDKCraftedBlock]
+    @State private var runtimeLabel: String = "Local Templates"
 
     private let engine: EDKLocalAutoCraftEngine
+    private let coordinator: EDKAutoCraftCoordinator
 
     public init(
         initialRequest: EDKCraftRequest = EDKCraftRequest(),
-        engine: EDKLocalAutoCraftEngine = EDKLocalAutoCraftEngine()
+        engine: EDKLocalAutoCraftEngine = EDKLocalAutoCraftEngine(),
+        coordinator: EDKAutoCraftCoordinator = EDKAutoCraftCoordinator()
     ) {
         self.engine = engine
+        self.coordinator = coordinator
         self._request = State(initialValue: initialRequest)
         self._craftedBlocks = State(initialValue: engine.craft(initialRequest))
     }
@@ -35,9 +40,15 @@ public struct SwiftBlocksCraftPanel: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label("Auto Craft", systemImage: "sparkles")
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-            Text("Create two local block suggestions.")
+            HStack {
+                Label("Auto Craft", systemImage: "sparkles")
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                Spacer()
+                Text(runtimeLabel)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+            Text("Create editable block suggestions locally or via Foundation Models.")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
         }
@@ -62,7 +73,7 @@ public struct SwiftBlocksCraftPanel: View {
                     Text(intent.title).tag(intent)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
         }
     }
 
@@ -72,6 +83,7 @@ public struct SwiftBlocksCraftPanel: View {
                 .font(.caption.weight(.semibold))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 34), spacing: 8)], spacing: 8) {
                 ForEach(EDKVariant.allCases) { variant in
+                    let isSelected = request.variant == variant
                     Button {
                         request.variant = variant
                     } label: {
@@ -80,11 +92,12 @@ public struct SwiftBlocksCraftPanel: View {
                             .frame(width: 24, height: 24)
                             .overlay {
                                 Circle()
-                                    .stroke(request.variant == variant ? theme.colors.dark : theme.colors.stroke, lineWidth: request.variant == variant ? 3 : 1)
+                                    .stroke(isSelected ? theme.colors.dark : theme.colors.stroke, lineWidth: isSelected ? 3 : 1)
                             }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(variant.rawValue.capitalized)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
@@ -106,7 +119,9 @@ public struct SwiftBlocksCraftPanel: View {
 
     private var craftButton: some View {
         Button {
-            craft()
+            Task {
+                await craft()
+            }
         } label: {
             Label("Craft", systemImage: "wand.and.sparkles")
                 .frame(maxWidth: .infinity)
@@ -123,6 +138,7 @@ public struct SwiftBlocksCraftPanel: View {
             ForEach(craftedBlocks) { block in
                 EDKCraftedBlockCard(block: block)
                     .draggable(block)
+                    .accessibilityHint("Drag onto the canvas to insert \(block.title)")
             }
         }
     }
@@ -131,9 +147,11 @@ public struct SwiftBlocksCraftPanel: View {
         variant == .glass ? theme.colors.light : variant.background(in: theme)
     }
 
-    private func craft() {
+    private func craft() async {
+        let output = await coordinator.craft(request)
         withAnimation(.snappy(duration: 0.22)) {
-            craftedBlocks = engine.craft(request)
+            craftedBlocks = output.blocks
+            runtimeLabel = output.runtime.title
         }
     }
 }
@@ -175,7 +193,6 @@ private struct EDKCraftedBlockCard: View {
         }
         .accessibilityLabel("Crafted block \(block.title)")
     }
-
 }
 
 public struct SwiftBlocksStudio: View {
@@ -255,3 +272,4 @@ public struct SwiftBlocksCraftWindow: View {
 #Preview("SwiftBlocks Auto Craft") {
     SwiftBlocksCraftWindow()
 }
+#endif

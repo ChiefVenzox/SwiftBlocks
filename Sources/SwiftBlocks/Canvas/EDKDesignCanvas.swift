@@ -1,3 +1,4 @@
+#if canImport(SwiftUI)
 import SwiftUI
 
 public struct EDKDesignCanvas: View {
@@ -28,15 +29,19 @@ public struct EDKDesignCanvas: View {
     private var regularBody: some View {
         ViewThatFits {
             HStack(spacing: 0) {
-                EDKComponentPalette(items: palette)
-                    .frame(width: 180)
+                EDKComponentPalette(items: palette) { item in
+                    store.add(item)
+                }
+                .frame(width: 186)
                 Divider()
                 editorBody
             }
 
             VStack(spacing: 0) {
-                EDKComponentPalette(items: palette)
-                    .frame(height: 96)
+                EDKComponentPalette(items: palette) { item in
+                    store.add(item)
+                }
+                .frame(height: 96)
                 Divider()
                 editorBody
             }
@@ -45,8 +50,10 @@ public struct EDKDesignCanvas: View {
 
     private var compactBody: some View {
         VStack(spacing: 0) {
-            EDKCompactComponentPalette(items: palette)
-                .frame(height: 72)
+            EDKCompactComponentPalette(items: palette) { item in
+                store.add(item)
+            }
+            .frame(height: 72)
             Divider()
             canvasBody
         }
@@ -57,7 +64,7 @@ public struct EDKDesignCanvas: View {
             canvasBody
             Divider()
             EDKCanvasInspector(store: store)
-                .frame(width: 210)
+                .frame(width: 248)
         }
     }
 
@@ -73,7 +80,7 @@ public struct EDKDesignCanvas: View {
                     .fill(.white)
                     .shadow(color: .black.opacity(0.08), radius: 20, y: 10)
                     .overlay(alignment: .topLeading) {
-                        EDKCanvasGrid()
+                        EDKCanvasGrid(step: CGFloat(store.gridStep))
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
                     .frame(width: store.document.canvasWidth, height: store.document.canvasHeight)
@@ -86,6 +93,7 @@ public struct EDKDesignCanvas: View {
                             isSelected: node.id == store.selectedNodeID,
                             canvasSize: store.document.canvasSize,
                             onSelect: { store.select(node.id) },
+                            onInteractionBegan: { store.recordSnapshot() },
                             onFrameChange: { store.updateFrame(id: node.id, frame: $0) }
                         )
                     }
@@ -129,9 +137,14 @@ public struct EDKCompactComponentPalette: View {
     @Environment(\.edkTheme) private var theme
 
     private let items: [EDKPaletteItem]
+    private let onSelectItem: ((EDKPaletteItem) -> Void)?
 
-    public init(items: [EDKPaletteItem] = EDKPaletteItem.basic) {
+    public init(
+        items: [EDKPaletteItem] = EDKPaletteItem.basic,
+        onSelectItem: ((EDKPaletteItem) -> Void)? = nil
+    ) {
         self.items = items
+        self.onSelectItem = onSelectItem
     }
 
     public var body: some View {
@@ -154,8 +167,12 @@ public struct EDKCompactComponentPalette: View {
                         isInteractive: true,
                         theme: theme
                     )
+                    .onTapGesture {
+                        onSelectItem?(item)
+                    }
                     .draggable(item)
                     .accessibilityLabel("Add \(item.kind.paletteTitle)")
+                    .accessibilityHint("Drag onto canvas or tap to insert \(item.kind.paletteTitle)")
                 }
             }
             .padding(.horizontal, theme.spacing.sm)
@@ -169,9 +186,14 @@ public struct EDKComponentPalette: View {
     @Environment(\.edkTheme) private var theme
 
     private let items: [EDKPaletteItem]
+    private let onSelectItem: ((EDKPaletteItem) -> Void)?
 
-    public init(items: [EDKPaletteItem] = EDKPaletteItem.basic) {
+    public init(
+        items: [EDKPaletteItem] = EDKPaletteItem.basic,
+        onSelectItem: ((EDKPaletteItem) -> Void)? = nil
+    ) {
         self.items = items
+        self.onSelectItem = onSelectItem
     }
 
     public var body: some View {
@@ -194,8 +216,12 @@ public struct EDKComponentPalette: View {
                         isInteractive: true,
                         theme: theme
                     )
+                    .onTapGesture {
+                        onSelectItem?(item)
+                    }
                     .draggable(item)
                     .accessibilityLabel("Add \(item.kind.paletteTitle)")
+                    .accessibilityHint("Drag onto canvas or tap to insert \(item.kind.paletteTitle)")
                 }
             }
             .padding(theme.spacing.sm)
@@ -211,6 +237,7 @@ private struct EDKCanvasNodeView: View {
     let isSelected: Bool
     let canvasSize: CGSize
     let onSelect: () -> Void
+    let onInteractionBegan: () -> Void
     let onFrameChange: (EDKDesignFrame) -> Void
 
     @State private var moveStartFrame: EDKDesignFrame?
@@ -233,6 +260,9 @@ private struct EDKCanvasNodeView: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: onSelect)
             .gesture(moveGesture)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(node.kind.paletteTitle): \(node.content.title)")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -244,12 +274,13 @@ private struct EDKCanvasNodeView: View {
         case .text:
             Text(node.content.title)
                 .font(.system(size: 24, weight: .bold, design: .rounded))
-                .foregroundStyle(node.style.variant.background(in: theme))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .foregroundStyle(node.style.variant == .glass ? theme.colors.dark : node.style.variant.background(in: theme))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: node.style.horizontalAlignment.swiftUIAlignment)
                 .padding(.horizontal, theme.spacing.sm)
+                .opacity(node.style.opacity)
         case .card:
             EDKSurface(style: node.style) {
-                VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                VStack(alignment: node.style.horizontalAlignment.stackAlignment, spacing: theme.spacing.xs) {
                     Text(node.content.title)
                         .font(.system(size: 20, weight: .bold, design: .rounded))
                     Text(node.content.subtitle.isEmpty ? "Drop components nearby and resize live." : node.content.subtitle)
@@ -257,6 +288,65 @@ private struct EDKCanvasNodeView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        case .badge:
+            EDKBadge(
+                node.content.title,
+                symbolName: node.content.symbolName.isEmpty ? "sparkles" : node.content.symbolName,
+                style: node.style
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: node.style.horizontalAlignment.swiftUIAlignment)
+        case .input:
+            EDKInputField(
+                node.content.title,
+                placeholder: node.content.placeholder.isEmpty ? "Enter value..." : node.content.placeholder,
+                symbolName: node.content.symbolName,
+                text: .constant(""),
+                style: node.style
+            )
+            .disabled(true)
+        case .alert:
+            EDKAlert(
+                title: node.content.title,
+                message: node.content.subtitle.isEmpty ? "Inline semantic alert." : node.content.subtitle,
+                symbolName: node.content.symbolName.isEmpty ? "info.circle.fill" : node.content.symbolName,
+                style: node.style
+            )
+        case .segmentedControl:
+            EDKSegmentedControl(
+                segments: node.content.segments.isEmpty ? ["Overview", "Activity", "Settings"] : node.content.segments,
+                selection: .constant(0),
+                style: node.style
+            )
+            .disabled(true)
+        case .toolbar:
+            EDKToolbar(
+                items: node.content.segments.isEmpty ? ["Craft", "Align", "Share"] : node.content.segments,
+                style: node.style
+            )
+            .disabled(true)
+        case .toggle:
+            EDKSurface(style: node.style) {
+                HStack {
+                    if !node.content.symbolName.isEmpty {
+                        Image(systemName: node.content.symbolName)
+                            .foregroundStyle(theme.colors.primary)
+                    }
+                    Text(node.content.title)
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    Image(systemName: node.content.isOn ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(node.content.isOn ? theme.colors.success : .secondary)
+                }
+            }
+        case .divider:
+            VStack {
+                Spacer()
+                Rectangle()
+                    .fill(theme.colors.stroke)
+                    .frame(height: 1.5)
+                Spacer()
+            }
+            .opacity(node.style.opacity)
         case .hStack:
             HStack(spacing: theme.spacing.xs) {
                 previewChip("A")
@@ -313,6 +403,7 @@ private struct EDKCanvasNodeView: View {
                 if moveStartFrame == nil {
                     moveStartFrame = node.frame
                     onSelect()
+                    onInteractionBegan()
                 }
                 guard let moveStartFrame else { return }
                 let nextFrame = moveStartFrame
@@ -331,13 +422,14 @@ private struct EDKCanvasNodeView: View {
                 if resizeStartFrame == nil {
                     resizeStartFrame = node.frame
                     onSelect()
+                    onInteractionBegan()
                 }
                 guard let resizeStartFrame else { return }
                 let nextFrame = resizeStartFrame
                     .resizedBy(
                         width: Double(value.translation.width),
                         height: Double(value.translation.height),
-                        minimumSize: CGSize(width: 44, height: 32)
+                        minimumSize: CGSize(width: 44, height: 20)
                     )
                     .clamped(to: canvasSize)
                 onFrameChange(nextFrame)
@@ -348,92 +440,252 @@ private struct EDKCanvasNodeView: View {
     }
 }
 
-private struct EDKCanvasInspector: View {
+public struct EDKCanvasInspector: View {
+    @Environment(\.edkTheme) private var theme
     @Bindable var store: EDKDesignCanvasStore
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Inspector")
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+    public init(store: EDKDesignCanvasStore) {
+        self.store = store
+    }
 
-            if let selectedNode = store.selectedNode {
-                Text(selectedNode.kind.paletteTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Inspector")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                    Spacer()
+                    Button {
+                        store.undo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .disabled(!store.canUndo)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Undo")
 
-                Text("Variant")
+                    Button {
+                        store.redo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.forward")
+                    }
+                    .disabled(!store.canRedo)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Redo")
+                }
+
+                Toggle("Snap to Grid", isOn: $store.snapToGrid)
                     .font(.caption.weight(.semibold))
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 8)], spacing: 8) {
-                    ForEach(EDKVariant.allCases) { variant in
-                        Button(variant.rawValue.capitalized) {
-                            store.updateStyle(id: selectedNode.id) { style in
-                                style.variant = variant
+
+                Divider()
+
+                if let selectedNode = store.selectedNode {
+                    HStack {
+                        Label(selectedNode.kind.paletteTitle, systemImage: selectedNode.kind.symbolName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int(selectedNode.frame.width))×\(Int(selectedNode.frame.height))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Title")
+                            .font(.caption.weight(.semibold))
+                        TextField("Title", text: titleBinding(for: selectedNode))
+                            .textFieldStyle(.roundedBorder)
+
+                        if selectedNode.kind == .card || selectedNode.kind == .alert {
+                            Text("Subtitle")
+                                .font(.caption.weight(.semibold))
+                            TextField("Subtitle", text: subtitleBinding(for: selectedNode))
+                                .textFieldStyle(.roundedBorder)
+                        }
+                    }
+
+                    Text("Variant")
+                        .font(.caption.weight(.semibold))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 6)], spacing: 6) {
+                        ForEach(EDKVariant.allCases) { variant in
+                            let isActive = selectedNode.style.variant == variant
+                            Button(variant.rawValue.capitalized) {
+                                store.updateStyle(id: selectedNode.id) { style in
+                                    style.variant = variant
+                                }
                             }
+                            .buttonStyle(.bordered)
+                            .tint(isActive ? theme.colors.primary : nil)
+                            .controlSize(.small)
+                            .accessibilityAddTraits(isActive ? .isSelected : [])
+                        }
+                    }
+
+                    if selectedNode.style.variant == .glass {
+                        Toggle("Liquid Glass Tint", isOn: glassTintBinding(for: selectedNode))
+                            .font(.caption.weight(.semibold))
+                    }
+
+                    Text("Size")
+                        .font(.caption.weight(.semibold))
+                    Picker("Size", selection: sizeBinding(for: selectedNode)) {
+                        ForEach(EDKComponentSize.allCases) { size in
+                            Text(size.rawValue.capitalized).tag(size)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    Text("Alignment")
+                        .font(.caption.weight(.semibold))
+                    Picker("Alignment", selection: alignmentBinding(for: selectedNode)) {
+                        ForEach(EDKHorizontalAlignment.allCases) { align in
+                            Text(align.rawValue.capitalized).tag(align)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Corner Radius")
+                                .font(.caption.weight(.semibold))
+                            Spacer()
+                            Text("\(Int(selectedNode.style.cornerRadius))")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: radiusBinding(for: selectedNode), in: 0...36, step: 1)
+                    }
+
+                    Divider()
+
+                    HStack(spacing: 6) {
+                        Button {
+                            store.sendSelectedBackward()
+                        } label: {
+                            Image(systemName: "square.2.layers.3d.bottom.filled")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    }
-                }
+                        .accessibilityLabel("Send Backward")
 
-                Text("Size")
-                    .font(.caption.weight(.semibold))
-                Picker("Size", selection: sizeBinding(for: selectedNode)) {
-                    ForEach(EDKComponentSize.allCases) { size in
-                        Text(size.rawValue.capitalized).tag(size)
-                    }
-                }
-                .pickerStyle(.segmented)
+                        Button {
+                            store.bringSelectedForward()
+                        } label: {
+                            Image(systemName: "square.2.layers.3d.top.filled")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Bring Forward")
 
-                Button(role: .destructive) {
-                    store.removeSelectedNode()
-                } label: {
-                    Label("Delete", systemImage: "trash")
+                        Button {
+                            _ = store.duplicateSelectedNode()
+                        } label: {
+                            Image(systemName: "plus.square.on.square")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Duplicate")
+
+                        Spacer()
+
+                        Button(role: .destructive) {
+                            store.removeSelectedNode()
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Delete")
+                    }
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "hand.tap")
+                            .font(.system(size: 24))
+                            .foregroundStyle(theme.colors.stroke)
+                        Text("Select a component")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 24)
                 }
-                .buttonStyle(.bordered)
-                .padding(.top, 8)
-            } else {
-                VStack(spacing: 8) {
-                    Image(systemName: "hand.tap")
-                        .font(.system(size: 24))
-                        .foregroundStyle(theme.colors.stroke)
-                    Text("Select a component")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 24)
             }
-
-            Spacer(minLength: 0)
+            .padding(14)
         }
-        .padding(14)
         .background(.regularMaterial)
+    }
+
+    private func titleBinding(for node: EDKDesignNode) -> Binding<String> {
+        Binding(
+            get: { store.selectedNode?.content.title ?? node.content.title },
+            set: { newValue in
+                store.updateContent(id: node.id) { $0.title = newValue }
+            }
+        )
+    }
+
+    private func subtitleBinding(for node: EDKDesignNode) -> Binding<String> {
+        Binding(
+            get: { store.selectedNode?.content.subtitle ?? node.content.subtitle },
+            set: { newValue in
+                store.updateContent(id: node.id) { $0.subtitle = newValue }
+            }
+        )
     }
 
     private func sizeBinding(for node: EDKDesignNode) -> Binding<EDKComponentSize> {
         Binding(
             get: { store.selectedNode?.style.size ?? node.style.size },
             set: { newValue in
-                store.updateStyle(id: node.id) { style in
-                    style.size = newValue
-                }
+                store.updateStyle(id: node.id) { $0.size = newValue }
+            }
+        )
+    }
+
+    private func alignmentBinding(for node: EDKDesignNode) -> Binding<EDKHorizontalAlignment> {
+        Binding(
+            get: { store.selectedNode?.style.horizontalAlignment ?? node.style.horizontalAlignment },
+            set: { newValue in
+                store.updateStyle(id: node.id) { $0.horizontalAlignment = newValue }
+            }
+        )
+    }
+
+    private func radiusBinding(for node: EDKDesignNode) -> Binding<Double> {
+        Binding(
+            get: { min(36, store.selectedNode?.style.cornerRadius ?? node.style.cornerRadius) },
+            set: { newValue in
+                store.updateStyle(id: node.id) { $0.cornerRadius = newValue }
+            }
+        )
+    }
+
+    private func glassTintBinding(for node: EDKDesignNode) -> Binding<Bool> {
+        Binding(
+            get: { store.selectedNode?.style.glassTintEnabled ?? node.style.glassTintEnabled },
+            set: { newValue in
+                store.updateStyle(id: node.id) { $0.glassTintEnabled = newValue }
             }
         )
     }
 }
 
 private struct EDKCanvasGrid: View {
+    let step: CGFloat
+
     var body: some View {
         Canvas { context, size in
-            let step: CGFloat = 16
+            let safeStep = max(4, step)
             var path = Path()
 
-            stride(from: CGFloat(0), through: size.width, by: step).forEach { x in
+            stride(from: CGFloat(0), through: size.width, by: safeStep).forEach { x in
                 path.move(to: CGPoint(x: x, y: 0))
                 path.addLine(to: CGPoint(x: x, y: size.height))
             }
 
-            stride(from: CGFloat(0), through: size.height, by: step).forEach { y in
+            stride(from: CGFloat(0), through: size.height, by: safeStep).forEach { y in
                 path.move(to: CGPoint(x: 0, y: y))
                 path.addLine(to: CGPoint(x: size.width, y: y))
             }
@@ -443,31 +695,8 @@ private struct EDKCanvasGrid: View {
     }
 }
 
-private extension EDKComponentKind {
-    var symbolName: String {
-        switch self {
-        case .button: "rectangle.and.hand.point.up.left"
-        case .text: "textformat"
-        case .card: "rectangle.stack"
-        case .hStack: "rectangle.split.3x1"
-        case .vStack: "rectangle.split.1x2"
-        case .spacer: "arrow.left.and.right"
-        }
-    }
-
-    var paletteTitle: String {
-        switch self {
-        case .button: "Button"
-        case .text: "Text"
-        case .card: "Surface"
-        case .hStack: "HStack"
-        case .vStack: "VStack"
-        case .spacer: "Spacer"
-        }
-    }
-}
-
 #Preview("SwiftBlocks Canvas") {
     EDKDesignCanvas()
         .frame(minWidth: 900, minHeight: 680)
 }
+#endif

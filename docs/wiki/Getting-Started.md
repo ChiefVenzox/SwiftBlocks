@@ -2,75 +2,69 @@
 
 ## Install
 
-In Xcode, choose **File > Add Package Dependencies...** and use:
+In Xcode, choose **File > Add Package Dependencies...** and enter:
 
 ```text
 https://github.com/ChiefVenzox/SwiftBlocks.git
 ```
 
-Then import the package:
+Or add SwiftBlocks to `Package.swift` (with optional SwiftPM Package Traits):
 
 ```swift
-import SwiftUI
-import SwiftBlocks
+dependencies: [
+    .package(
+        url: "https://github.com/ChiefVenzox/SwiftBlocks.git",
+        from: "0.2.0",
+        traits: [.defaults] // XcodeExport, Configuration, Diagnostics
+    )
+]
 ```
 
 ## Open the Workspace
 
 ```swift
+import SwiftUI
+import SwiftBlocks
+
 #Preview {
     SwiftBlocksWorkspaceView()
 }
 ```
 
-The workspace includes Blocks, Canvas, Inspector, Tokens, Templates, Craft, and Export tabs. It opens on Craft by default, so you can generate native SwiftUI component code from prompts, component types, and styles, then press **Add to Canvas**.
+The workspace provides seven integrated tabs: **Blocks**, **Canvas**, **Inspector**, **Tokens**, **Templates**, **Craft**, and **Export**.
 
-## Open the live canvas directly
+## Craft with JIT Skills
 
-```swift
-#Preview {
-    EDKDesignCanvas()
-}
-```
+In the **Craft** tab, toggle skills such as `liquid-glass`, `accessibility-first`, `apple-hig`, and `compact-mobile` (`EDKSkillActivations`) to enrich generated SwiftUI code and canvas blocks automatically—fully offline by default, or connected to on-device `FoundationModels` / local Chat Completions servers.
 
-The canvas includes a palette, an iPhone-sized design surface, and an inspector. Drag blocks from the palette, tap to select, drag to move, and use the resize handle to change dimensions.
+## Export SwiftUI & Xcode `.xcproj` Bundles
 
-## Open Auto Craft
+Switch to the **Export** tab (or call `EDKXcodeProjectExporter` / `EDKSwiftUICodeGenerator` in code) to export:
 
-```swift
-#Preview {
-    SwiftBlocksCraftWindow()
-}
-```
+1. **SwiftUI View** (`Vertical Flow` or `Canvas Coordinates`, `SwiftBlocks SDK` or `Standalone SwiftUI`)
+2. **Xcode `project.xcproj`** validated through Apple's `XcodeProjectFormat` (`XCSchema.Project`)
+3. **W3C Design Tokens JSON** (`.tokens.json`)
+4. **Codable Document JSON**
 
-Use the craft panel to choose a block type, color, and radius. Press **Craft** to create two suggestions, then drag either suggestion onto the canvas.
-
-Craft is fully local and deterministic. It uses Swift presets and templates only, so there is no API key, no server, and no internet requirement.
-
-## Use the Xcode Library
-
-After adding SwiftBlocks as a package dependency, open Xcode's Library with the `+` button and search for `SwiftBlocks`.
-
-Available library items:
-
-- SwiftBlocks Workspace
-- SwiftBlocks Button
-- SwiftBlocks Glass Card
-- SwiftBlocks Canvas
-- SwiftBlocks Auto Craft
-
-Drag `SwiftBlocks Workspace` into code or the SwiftUI preview canvas for the full builder. Use the other items for focused component examples.
-
-## Use components directly
+## Configure via `apple/swift-configuration`
 
 ```swift
-EDKButton("Continue", style: EDKComponentStyle(variant: .primary)) {
-    print("Continue")
-}
+import Configuration
+import SwiftBlocks
+
+let config = EDKWorkspaceConfiguration.resolved()
+let theme = config.makeTheme()
 ```
 
-```swift
-EDKSurface(style: EDKComponentStyle(variant: .glass, cornerRadius: 14)) {
-    Text("Liquid Glass surface")
-}
-```
+## Xcode Library Items
+
+Open Xcode's Library (`+`) and search for `SwiftBlocks`:
+
+- `SwiftBlocks Workspace`
+- `SwiftBlocks Button`
+- `SwiftBlocks Badge`
+- `SwiftBlocks Alert`
+- `SwiftBlocks Glass Toolbar`
+- `SwiftBlocks Glass Card`
+- `SwiftBlocks Canvas`
+- `SwiftBlocks Auto Craft`

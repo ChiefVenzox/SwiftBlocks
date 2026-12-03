@@ -1,3 +1,4 @@
+#if canImport(SwiftUI)
 import SwiftUI
 
 public struct EDKSurface<Content: View>: View {
@@ -16,12 +17,13 @@ public struct EDKSurface<Content: View>: View {
 
     public var body: some View {
         content
-            .padding(theme.spacing.md)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(theme.spacing.md * CGFloat(style.paddingScale))
+            .frame(maxWidth: .infinity, alignment: style.horizontalAlignment.swiftUIAlignment)
             .edkSurfaceBackground(
                 variant: style.variant,
                 cornerRadius: CGFloat(style.cornerRadius),
                 isInteractive: false,
+                glassTintEnabled: style.glassTintEnabled,
                 theme: theme
             )
             .overlay {
@@ -30,5 +32,7 @@ public struct EDKSurface<Content: View>: View {
                         .stroke(theme.colors.stroke, lineWidth: 1)
                 }
             }
+            .opacity(style.opacity)
     }
 }
+#endif
