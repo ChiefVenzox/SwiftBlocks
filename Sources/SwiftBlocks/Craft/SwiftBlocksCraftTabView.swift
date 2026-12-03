@@ -1,4 +1,7 @@
+import Foundation
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -9,21 +12,27 @@ public struct SwiftBlocksCraftRequest: Equatable, Sendable {
     public var prompt: String
     public var componentType: SwiftBlocksCraftComponentType
     public var style: SwiftBlocksCraftStyle
+    public var activeSkills: [String]
 
     public init(
         prompt: String = "",
         componentType: SwiftBlocksCraftComponentType = .button,
-        style: SwiftBlocksCraftStyle = .minimal
+        style: SwiftBlocksCraftStyle = .minimal,
+        activeSkills: [String] = []
     ) {
         self.prompt = prompt
         self.componentType = componentType
         self.style = style
+        self.activeSkills = activeSkills
     }
 }
 
 public enum SwiftBlocksCraftComponentType: String, CaseIterable, Identifiable, Sendable {
     case button = "Button"
     case card = "Card"
+    case badge = "Badge"
+    case alert = "Alert"
+    case toolbar = "Toolbar"
     case formRow = "Form Row"
     case heroSection = "Hero Section"
     case profileHeader = "Profile Header"
@@ -38,6 +47,7 @@ public enum SwiftBlocksCraftComponentType: String, CaseIterable, Identifiable, S
 public enum SwiftBlocksCraftStyle: String, CaseIterable, Identifiable, Sendable {
     case minimal = "Minimal"
     case glass = "Glass"
+    case liquidGlass = "Liquid Glass"
     case rounded = "Rounded"
     case gradient = "Gradient"
     case outline = "Outline"
@@ -61,25 +71,38 @@ public struct SwiftBlocksCraftResult: Equatable, Sendable {
 
 public struct SwiftBlocksCraftGenerator: Sendable {
     public static func generate(from request: SwiftBlocksCraftRequest) -> SwiftBlocksCraftResult {
-        switch request.componentType {
+        let baseResult: SwiftBlocksCraftResult = switch request.componentType {
         case .button:
             buttonResult(request)
         case .card:
             cardResult(request)
+        case .badge:
+            badgeResult(request)
+        case .alert:
+            alertResult(request)
+        case .toolbar:
+            toolbarResult(request)
         case .formRow:
             formRowResult(request)
         case .heroSection:
             heroSectionResult(request)
         case .settingsCell:
             settingsCellResult(request)
-        case .profileHeader, .pricingCard, .emptyState, .customBlock:
+        case .pricingCard:
+            pricingCardResult(request)
+        case .profileHeader:
+            profileHeaderResult(request)
+        case .emptyState, .customBlock:
             customBlockResult(request)
         }
+
+        return applyingSkillModifiers(to: baseResult, request: request)
     }
 
     public static func craftedBlock(from request: SwiftBlocksCraftRequest) -> EDKCraftedBlock {
-        let variant = request.style.defaultVariant
-        let radius = request.style.defaultRadius
+        let usesGlassSkill = request.activeSkills.contains("liquid-glass")
+        let variant = usesGlassSkill ? .glass : request.style.defaultVariant
+        let radius = usesGlassSkill ? max(18, request.style.defaultRadius) : request.style.defaultRadius
         let title = generate(from: request).title
 
         switch request.componentType {
@@ -90,7 +113,52 @@ public struct SwiftBlocksCraftGenerator: Sendable {
                 width: 180,
                 height: 52,
                 nodes: [
-                    node(.button, x: 0, y: 0, width: 180, height: 52, title: title, variant: variant, radius: radius),
+                    node(.button, x: 0, y: 0, width: 180, height: 52, title: title, variant: variant, radius: radius, glassTint: usesGlassSkill),
+                ]
+            )
+        case .badge:
+            return EDKCraftedBlock(
+                title: title,
+                summary: "Generated status badge block",
+                width: 120,
+                height: 32,
+                nodes: [
+                    EDKDesignNode(
+                        kind: .badge,
+                        frame: EDKDesignFrame(x: 0, y: 0, width: 120, height: 32),
+                        content: EDKComponentContent(title: title, symbolName: "sparkles"),
+                        style: EDKComponentStyle(variant: variant, size: .small, cornerRadius: 999, glassTintEnabled: usesGlassSkill)
+                    ),
+                ]
+            )
+        case .alert:
+            return EDKCraftedBlock(
+                title: title,
+                summary: "Generated inline alert block",
+                width: 320,
+                height: 84,
+                nodes: [
+                    EDKDesignNode(
+                        kind: .alert,
+                        frame: EDKDesignFrame(x: 0, y: 0, width: 320, height: 84),
+                        content: EDKComponentContent(title: title, subtitle: "Actionable status banner generated locally.", symbolName: "exclamationmark.triangle.fill"),
+                        style: EDKComponentStyle(variant: usesGlassSkill ? .glass : .warning, size: .medium, cornerRadius: radius, glassTintEnabled: usesGlassSkill)
+                    ),
+                ]
+            )
+        case .toolbar:
+            return EDKCraftedBlock(
+                title: title,
+                summary: "Generated Liquid Glass toolbar",
+                width: 312,
+                height: 54,
+                nodes: [
+                    EDKDesignNode(
+                        kind: .toolbar,
+                        frame: EDKDesignFrame(x: 0, y: 0, width: 312, height: 54),
+                        content: EDKComponentContent(title: title, symbolName: "wand.and.stars", segments: ["Craft", "Align", "Export"]),
+                        style: EDKComponentStyle(variant: .glass, size: .medium, cornerRadius: 999, glassTintEnabled: true)
+                    ),
                 ]
             )
         case .card, .pricingCard:
@@ -100,8 +168,8 @@ public struct SwiftBlocksCraftGenerator: Sendable {
                 width: 292,
                 height: 158,
                 nodes: [
-                    node(.card, x: 0, y: 0, width: 292, height: 112, title: title, subtitle: "Locally generated SwiftUI structure.", variant: request.style.cardVariant, radius: radius),
-                    node(.button, x: 18, y: 122, width: 128, height: 36, title: "Continue", variant: variant, radius: radius),
+                    node(.card, x: 0, y: 0, width: 292, height: 112, title: title, subtitle: "Locally generated SwiftUI structure.", variant: usesGlassSkill ? .glass : request.style.cardVariant, radius: radius, glassTint: usesGlassSkill),
+                    node(.button, x: 18, y: 122, width: 128, height: 36, title: "Continue", variant: variant, radius: radius, glassTint: usesGlassSkill),
                 ]
             )
         case .formRow, .settingsCell:
@@ -111,7 +179,7 @@ public struct SwiftBlocksCraftGenerator: Sendable {
                 width: 320,
                 height: 62,
                 nodes: [
-                    node(.card, x: 0, y: 0, width: 320, height: 62, title: title, subtitle: "Tap to configure", variant: request.style.cardVariant, radius: radius),
+                    node(.card, x: 0, y: 0, width: 320, height: 62, title: title, subtitle: "Tap to configure", variant: usesGlassSkill ? .glass : request.style.cardVariant, radius: radius, glassTint: usesGlassSkill),
                 ]
             )
         case .heroSection, .profileHeader, .emptyState, .customBlock:
@@ -122,11 +190,34 @@ public struct SwiftBlocksCraftGenerator: Sendable {
                 height: 190,
                 nodes: [
                     node(.text, x: 0, y: 0, width: 280, height: 44, title: title, variant: variant, radius: radius),
-                    node(.card, x: 0, y: 54, width: 320, height: 86, title: "SwiftBlocks", subtitle: "Preset-driven component generation.", variant: request.style.cardVariant, radius: radius),
-                    node(.button, x: 0, y: 152, width: 142, height: 38, title: "Add", variant: variant, radius: radius),
+                    node(.card, x: 0, y: 54, width: 320, height: 86, title: "SwiftBlocks", subtitle: "Preset-driven component generation.", variant: usesGlassSkill ? .glass : request.style.cardVariant, radius: radius, glassTint: usesGlassSkill),
+                    node(.button, x: 0, y: 152, width: 142, height: 38, title: "Add", variant: variant, radius: radius, glassTint: usesGlassSkill),
                 ]
             )
         }
+    }
+
+    private static func applyingSkillModifiers(
+        to result: SwiftBlocksCraftResult,
+        request: SwiftBlocksCraftRequest
+    ) -> SwiftBlocksCraftResult {
+        guard !request.activeSkills.isEmpty else { return result }
+        var lines = [result.swiftUICode]
+        if request.activeSkills.contains("accessibility-first") {
+            lines.append(".accessibilityElement(children: .contain)")
+            lines.append(".accessibilityLabel(\"\(result.title)\")")
+        }
+        if request.activeSkills.contains("apple-hig") {
+            lines.append(".frame(minHeight: 44)")
+        }
+        if request.activeSkills.contains("liquid-glass") && !result.swiftUICode.contains("glassEffect") {
+            lines.append("// Liquid Glass ready via #available(iOS 26.0, macOS 26.0, *)")
+        }
+        return SwiftBlocksCraftResult(
+            title: result.title,
+            description: result.description,
+            swiftUICode: lines.joined(separator: "\n")
+        )
     }
 
     private static func buttonResult(_ request: SwiftBlocksCraftRequest) -> SwiftBlocksCraftResult {
@@ -141,6 +232,48 @@ public struct SwiftBlocksCraftGenerator: Sendable {
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
+            }
+            \(styleSnippet(request.style))
+            """
+        )
+    }
+
+    private static func badgeResult(_ request: SwiftBlocksCraftRequest) -> SwiftBlocksCraftResult {
+        let title = promptTitle(request, fallback: "New Feature")
+        return SwiftBlocksCraftResult(
+            title: title,
+            description: "A semantic status badge with SF Symbol icon.",
+            swiftUICode: """
+            EDKBadge("\(title)", symbolName: "sparkles", style: EDKComponentStyle(variant: .info, size: .small, cornerRadius: 999))
+            \(styleSnippet(request.style))
+            """
+        )
+    }
+
+    private static func alertResult(_ request: SwiftBlocksCraftRequest) -> SwiftBlocksCraftResult {
+        let title = promptTitle(request, fallback: "System Notice")
+        return SwiftBlocksCraftResult(
+            title: title,
+            description: "An inline alert banner with icon, headline, and supporting copy.",
+            swiftUICode: """
+            EDKAlert(
+                title: "\(title)",
+                message: "Review semantic tokens and contrast before publishing.",
+                symbolName: "exclamationmark.triangle.fill"
+            )
+            \(styleSnippet(request.style))
+            """
+        )
+    }
+
+    private static func toolbarResult(_ request: SwiftBlocksCraftRequest) -> SwiftBlocksCraftResult {
+        let title = promptTitle(request, fallback: "Floating Toolbar")
+        return SwiftBlocksCraftResult(
+            title: title,
+            description: "A Liquid Glass action toolbar backed by EDKGlassGroup.",
+            swiftUICode: """
+            EDKToolbar(items: ["Craft", "Inspect", "Export"]) { selected in
+                // handle \\(selected)
             }
             \(styleSnippet(request.style))
             """
@@ -166,6 +299,68 @@ public struct SwiftBlocksCraftGenerator: Sendable {
                 .buttonStyle(.borderedProminent)
             }
             .padding(20)
+            \(styleSnippet(request.style))
+            """
+        )
+    }
+
+    private static func pricingCardResult(_ request: SwiftBlocksCraftRequest) -> SwiftBlocksCraftResult {
+        let title = promptTitle(request, fallback: "Pro Plan")
+        return SwiftBlocksCraftResult(
+            title: title,
+            description: "A tiered subscription card with price callout and primary CTA.",
+            swiftUICode: """
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("\(title)")
+                        .font(.title3.weight(.bold))
+                    Spacer()
+                    EDKBadge("Popular", symbolName: "star.fill")
+                }
+
+                Text("$12 / month")
+                    .font(.title.weight(.heavy))
+
+                Text("Unlimited SwiftBlocks workspaces, Liquid Glass tokens, and Xcode .xcproj export.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                Button("Start Trial") {
+                    // action
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(22)
+            \(styleSnippet(request.style))
+            """
+        )
+    }
+
+    private static func profileHeaderResult(_ request: SwiftBlocksCraftRequest) -> SwiftBlocksCraftResult {
+        let title = promptTitle(request, fallback: "Creator Profile")
+        return SwiftBlocksCraftResult(
+            title: title,
+            description: "An avatar header with bio summary and follow action.",
+            swiftUICode: """
+            HStack(spacing: 14) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 46))
+                    .foregroundStyle(.tint)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(title)")
+                        .font(.headline)
+                    Text("Designing modular interfaces with SwiftBlocks")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Button("Follow") {}
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(16)
             \(styleSnippet(request.style))
             """
         )
@@ -275,13 +470,14 @@ public struct SwiftBlocksCraftGenerator: Sendable {
         title: String,
         subtitle: String = "",
         variant: EDKVariant,
-        radius: Double
+        radius: Double,
+        glassTint: Bool = false
     ) -> EDKDesignNode {
         EDKDesignNode(
             kind: kind,
             frame: EDKDesignFrame(x: x, y: y, width: width, height: height),
             content: EDKComponentContent(title: title, subtitle: subtitle),
-            style: EDKComponentStyle(variant: variant, size: .medium, cornerRadius: radius)
+            style: EDKComponentStyle(variant: variant, size: .medium, cornerRadius: radius, glassTintEnabled: glassTint)
         )
     }
 
@@ -291,6 +487,10 @@ public struct SwiftBlocksCraftGenerator: Sendable {
             ".background(.background, in: RoundedRectangle(cornerRadius: 8))"
         case .glass:
             ".background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))"
+        case .liquidGlass:
+            """
+            .modifier(EDKInlineGlassModifier(cornerRadius: 20))
+            """
         case .rounded:
             ".background(.background, in: RoundedRectangle(cornerRadius: 24))"
         case .gradient:
@@ -310,7 +510,7 @@ private extension SwiftBlocksCraftStyle {
         switch self {
         case .minimal, .outline, .iOSSettings:
             .primary
-        case .glass:
+        case .glass, .liquidGlass:
             .glass
         case .rounded:
             .success
@@ -323,7 +523,7 @@ private extension SwiftBlocksCraftStyle {
 
     var cardVariant: EDKVariant {
         switch self {
-        case .glass:
+        case .glass, .liquidGlass:
             .glass
         case .dashboard:
             .dark
@@ -336,6 +536,7 @@ private extension SwiftBlocksCraftStyle {
         switch self {
         case .minimal: 8
         case .glass: 18
+        case .liquidGlass: 22
         case .rounded: 24
         case .gradient: 18
         case .outline: 12
@@ -345,18 +546,26 @@ private extension SwiftBlocksCraftStyle {
     }
 }
 
+#if canImport(SwiftUI)
 public struct SwiftBlocksCraftTabView: View {
+    @Environment(\.edkTheme) private var theme
     @State private var request: SwiftBlocksCraftRequest
     @State private var result: SwiftBlocksCraftResult
+    @State private var skillActivations: EDKSkillActivations
     @State private var didCopy = false
     @State private var didAdd = false
 
+    private let skillSet: EDKCraftSkillSet
     private let onAddToCanvas: ((EDKCraftedBlock) -> Void)?
 
     public init(
         request: SwiftBlocksCraftRequest = SwiftBlocksCraftRequest(),
+        skillActivations: EDKSkillActivations = EDKSkillActivations(),
         onAddToCanvas: ((EDKCraftedBlock) -> Void)? = nil
     ) {
+        let builtInSkills = EDKCraftSkillSet.builtIn(activations: skillActivations)
+        self.skillSet = builtInSkills
+        self._skillActivations = State(initialValue: skillActivations)
         self._request = State(initialValue: request)
         self._result = State(initialValue: SwiftBlocksCraftGenerator.generate(from: request))
         self.onAddToCanvas = onAddToCanvas
@@ -367,7 +576,7 @@ public struct SwiftBlocksCraftTabView: View {
             if proxy.size.width > 820 {
                 HStack(spacing: 0) {
                     controls
-                        .frame(width: 330)
+                        .frame(width: 340)
                     Divider()
                     previewAndCode
                 }
@@ -390,7 +599,7 @@ public struct SwiftBlocksCraftTabView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Craft")
                         .font(.title2.weight(.bold))
-                    Text("Local SwiftUI component generation from presets and styles.")
+                    Text("Local SwiftUI component generation with JIT Craft Skills.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -422,14 +631,62 @@ public struct SwiftBlocksCraftTabView: View {
                             Text(style.rawValue).tag(style)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                 }
+
+                skillsSection
 
                 actionButtons
             }
             .padding(18)
         }
         .background(.regularMaterial)
+    }
+
+    private var skillsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Craft Skills", systemImage: "cpu")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Text("\(skillActivations.activeSkillNames.count) active")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
+                ForEach(skillSet.skills) { skill in
+                    let isActive = skillActivations.isActive(skill.name)
+                    Button {
+                        skillActivations.toggle(skill.name, in: skillSet.skills)
+                        request.activeSkills = skillActivations.activeSkillNames
+                        generate()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: isActive ? "checkmark.circle.fill" : "circle")
+                                .font(.caption)
+                            Text(skill.name)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(
+                            isActive ? theme.colors.primary.opacity(0.16) : Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(isActive ? theme.colors.primary : .clear, lineWidth: 1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isActive ? .isSelected : [])
+                    .accessibilityHint(skill.description)
+                }
+            }
+        }
     }
 
     private var actionButtons: some View {
@@ -511,6 +768,7 @@ public struct SwiftBlocksCraftTabView: View {
     }
 
     private func generate() {
+        request.activeSkills = skillActivations.activeSkillNames
         withAnimation(.snappy(duration: 0.2)) {
             result = SwiftBlocksCraftGenerator.generate(from: request)
             didCopy = false
@@ -529,6 +787,16 @@ private struct SwiftBlocksGeneratedComponentPreview: View {
                 Button(request.prompt.isEmpty ? "Continue" : request.prompt) {}
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+            case .badge:
+                EDKBadge(request.prompt.isEmpty ? "Liquid Glass" : request.prompt, symbolName: "sparkles")
+            case .alert:
+                EDKAlert(
+                    title: request.prompt.isEmpty ? "System Notice" : request.prompt,
+                    message: "Review semantic tokens and contrast before publishing."
+                )
+                .frame(maxWidth: 340)
+            case .toolbar:
+                EDKToolbar(items: ["Craft", "Inspect", "Export"])
             case .card, .pricingCard:
                 VStack(alignment: .leading, spacing: 12) {
                     Text(request.prompt.isEmpty ? request.componentType.rawValue : request.prompt)
@@ -573,6 +841,7 @@ private struct SwiftBlocksGeneratedComponentPreview: View {
 }
 
 private struct SwiftBlocksPreviewStyle: ViewModifier {
+    @Environment(\.edkTheme) private var theme
     let style: SwiftBlocksCraftStyle
 
     func body(content: Content) -> some View {
@@ -581,6 +850,8 @@ private struct SwiftBlocksPreviewStyle: ViewModifier {
             content.background(.background, in: RoundedRectangle(cornerRadius: 8))
         case .glass:
             content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        case .liquidGlass:
+            content.edkSurfaceBackground(variant: .glass, cornerRadius: 22, isInteractive: true, glassTintEnabled: true, theme: theme)
         case .rounded:
             content.background(.background, in: RoundedRectangle(cornerRadius: 24))
         case .gradient:
@@ -597,7 +868,7 @@ private struct SwiftBlocksPreviewStyle: ViewModifier {
     }
 }
 
-private enum SwiftBlocksClipboard {
+enum SwiftBlocksClipboard {
     static func copy(_ string: String) {
         #if os(iOS)
         UIPasteboard.general.string = string
@@ -611,3 +882,4 @@ private enum SwiftBlocksClipboard {
 #Preview("SwiftBlocks Craft Tab") {
     SwiftBlocksCraftTabView()
 }
+#endif

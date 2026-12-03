@@ -1,3 +1,4 @@
+#if canImport(SwiftUI)
 import SwiftUI
 
 public struct EDKButton<Label: View>: View {
@@ -20,6 +21,7 @@ public struct EDKButton<Label: View>: View {
             label
         }
         .buttonStyle(EDKButtonStyle(style: style))
+        .opacity(style.opacity)
     }
 }
 
@@ -46,22 +48,25 @@ public struct EDKButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         let radius = CGFloat(style.cornerRadius)
+        let scale = CGFloat(style.paddingScale)
 
         configuration.label
             .font(.system(size: style.size.fontSize, weight: .semibold, design: .rounded))
             .foregroundStyle(style.variant.foreground(in: theme))
             .lineLimit(1)
             .minimumScaleFactor(0.82)
-            .padding(.horizontal, style.size.horizontalPadding)
-            .padding(.vertical, style.size.verticalPadding)
+            .padding(.horizontal, style.size.horizontalPadding * scale)
+            .padding(.vertical, style.size.verticalPadding * scale)
             .frame(minHeight: style.size.minHeight)
             .edkSurfaceBackground(
                 variant: style.variant,
                 cornerRadius: radius,
                 isInteractive: true,
+                glassTintEnabled: style.glassTintEnabled,
                 theme: theme
             )
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.snappy(duration: 0.16), value: configuration.isPressed)
     }
 }
+#endif
